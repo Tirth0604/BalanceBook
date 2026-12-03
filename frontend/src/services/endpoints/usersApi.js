@@ -15,7 +15,7 @@ export const usersApi = createApi({
     updateProfile: builder.mutation({
       query: (body) => ({ url: '/users/me', method: 'PATCH', body }),
       onQueryStarted: async (_arg, { dispatch, queryFulfilled }) => {
-        const { data } = await queryFulfilled
+        const { data } = await queryFulfilled.catch(() => ({}))
         if (data?.user) dispatch(setUser(data.user))
       },
       invalidatesTags: [{ type: 'User', id: 'ME' }],
@@ -34,8 +34,8 @@ export const usersApi = createApi({
     deleteAccount: builder.mutation({
       query: (body) => ({ url: '/users/me', method: 'DELETE', body: body ?? { confirm: 'DELETE' } }),
       onQueryStarted: async (_arg, { dispatch, queryFulfilled }) => {
-        await queryFulfilled
-        dispatch(logoutAction())
+        const result = await queryFulfilled.catch(() => null)
+        if (result) dispatch(logoutAction())
       },
     }),
     searchUsers: builder.query({

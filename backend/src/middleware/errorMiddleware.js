@@ -18,7 +18,6 @@ function toApiError(error) {
     const details = Object.values(error.errors || {}).map((item) => ({
       path: item.path,
       message: item.message,
-      value: item.value,
     }));
     return new ApiError(422, 'VALIDATION_ERROR', error.message, details);
   }

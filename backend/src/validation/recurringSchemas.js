@@ -13,7 +13,7 @@ const { categoryValues, FREQUENCIES, splitTypeValues } = require('../utils/const
  * is a decimal string like every other money input in the API.
  */
 const amountString = z
-  .string({ required_error: 'An amount is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'An amount is required' : undefined })
   .trim()
   .regex(/^\d+(\.\d{1,2})?$/, 'Amount must be a positive decimal number');
 

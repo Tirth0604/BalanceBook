@@ -2,6 +2,15 @@ import { createApi } from '@reduxjs/toolkit/query/react'
 import { baseQueryWithReauth } from '@/services/baseQuery'
 import { logout, setCredentials } from '@/store/authSlice'
 
+async function startSessionFromResponse(_arg, { dispatch, queryFulfilled }) {
+  // The mutation caller handles the API error. A failed request must not also
+  // reject the lifecycle callback, including normal guest refresh responses.
+  const { data } = await queryFulfilled.catch(() => ({}))
+  if (data?.accessToken && !data.requiresOtpVerification) {
+    dispatch(setCredentials({ accessToken: data.accessToken, user: data.user }))
+  }
+}
+
 export const authApi = createApi({
   reducerPath: 'authApi',
   baseQuery: baseQueryWithReauth,
@@ -9,29 +18,18 @@ export const authApi = createApi({
   endpoints: (builder) => ({
     register: builder.mutation({
       query: (body) => ({ url: '/auth/register', method: 'POST', body, isPublicAuthCall: true }),
-      onQueryStarted: async (_arg, { dispatch, queryFulfilled }) => {
-        const { data } = await queryFulfilled
-        if (data?.accessToken && !data?.requiresOtpVerification) {
-          dispatch(setCredentials({ accessToken: data.accessToken, user: data.user }))
-        }
-      },
+      onQueryStarted: startSessionFromResponse,
       invalidatesTags: ['User'],
     }),
     login: builder.mutation({
       query: (body) => ({ url: '/auth/login', method: 'POST', body, isPublicAuthCall: true }),
-      onQueryStarted: async (_arg, { dispatch, queryFulfilled }) => {
-        const { data } = await queryFulfilled
-        if (data?.accessToken) dispatch(setCredentials({ accessToken: data.accessToken, user: data.user }))
-      },
+      onQueryStarted: startSessionFromResponse,
       invalidatesTags: ['User'],
     }),
     /** Silent bootstrap refresh; baseQueryWithReauth calls the raw route itself. */
     refreshSession: builder.mutation({
       query: () => ({ url: '/auth/refresh', method: 'POST' }),
-      onQueryStarted: async (_arg, { dispatch, queryFulfilled }) => {
-        const { data } = await queryFulfilled
-        if (data?.accessToken) dispatch(setCredentials({ accessToken: data.accessToken, user: data.user }))
-      },
+      onQueryStarted: startSessionFromResponse,
     }),
     logout: builder.mutation({
       query: () => ({ url: '/auth/logout', method: 'POST' }),
@@ -77,10 +75,7 @@ export const authApi = createApi({
         body,
         isPublicAuthCall: true,
       }),
-      onQueryStarted: async (_arg, { dispatch, queryFulfilled }) => {
-        const { data } = await queryFulfilled
-        if (data?.accessToken) dispatch(setCredentials({ accessToken: data.accessToken, user: data.user }))
-      },
+      onQueryStarted: startSessionFromResponse,
       invalidatesTags: ['User'],
     }),
     resendOtp: builder.mutation({

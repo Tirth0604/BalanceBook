@@ -20,15 +20,13 @@ function convert(minorAmount, from, to, rate = 1) {
   }
   if (source.code === target.code && rate === 1) return minorAmount;
 
-  const scale = 10 ** (target.decimals - source.decimals);
-  const converted = minorAmount * rate * scale;
-  if (Math.abs(converted) > Number.MAX_SAFE_INTEGER) {
-    throw new MoneyError('AMOUNT_OUT_OF_RANGE', `Converted amount ${converted} exceeds the safe integer range`);
-  }
-  // Round half away from zero, deterministically, then re-assert integrality.
-  const rounded = Math.sign(converted) * Math.round(Math.abs(converted));
-  assertMinor(rounded);
-  return rounded;
+  const [coefficient, exponent = '0'] = String(rate).split('e');
+  const [whole, fractional = ''] = coefficient.split('.');
+  const power = Number(exponent) - fractional.length + target.decimals - source.decimals;
+  const numerator = BigInt(Math.abs(minorAmount)) * BigInt(whole + fractional) * 10n ** BigInt(Math.max(0, power));
+  const denominator = 10n ** BigInt(Math.max(0, -power));
+  const rounded = (2n * numerator + denominator) / (2n * denominator);
+  return assertMinor(Number(minorAmount < 0 ? -rounded : rounded));
 }
 
 /** Identity-safe helper used when a group and expense share one currency. */

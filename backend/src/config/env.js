@@ -47,7 +47,7 @@ const schema = z.object({
   COOKIE_DOMAIN: z.string().optional(),
 
   CLIENT_URL: z.string().default('http://localhost:5173'),
-  CORS_ORIGINS: list.transform((values) => (values.length ? values : ['http://localhost:5173'])),
+  CORS_ORIGINS: list,
   TRUST_PROXY: booleanish(false),
 
   UPLOAD_DRIVER: z.enum(['local', 'cloudinary']).default('local'),
@@ -75,9 +75,6 @@ const schema = z.object({
   SETTLEMENT_EXACT_MAX_SIZE: z.coerce.number().int().min(2).max(20).default(12),
   LOG_LEVEL: z.enum(['silent', 'error', 'warn', 'info', 'http', 'debug']).default('info'),
 
-  RAZORPAY_KEY_ID: z.string().default('rzp_test_U0MCZXxrqSTQGl'),
-  RAZORPAY_KEY_SECRET: z.string().default('3DRYFqDkaGxYk60PNlLnZ70T'),
-  RAZORPAY_WEBHOOK_SECRET: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -3,6 +3,8 @@
 const mongoose = require('mongoose');
 const dns = require('dns');
 const config = require('./env');
+const ApiError = require('../utils/ApiError');
+const Settlement = require('../models/Settlement');
 
 try {
   if (config.MONGODB_URI && config.MONGODB_URI.startsWith('mongodb+srv://')) {
@@ -15,9 +17,8 @@ mongoose.set('strictQuery', true);
 let transactionsAvailable = false;
 
 /**
- * A standalone mongod rejects transactions. Rather than letting every financial write
- * fail on a developer laptop, probe once at boot and run without a session when the
- * deployment cannot support one. Services still assert their invariants either way.
+ * A standalone mongod rejects transactions. Test and development can use the local
+ * fallback. Production startup requires the probe to succeed.
  */
 async function detectTransactionSupport() {
   if (!config.USE_TRANSACTIONS) return false;
@@ -51,6 +52,17 @@ async function connectDatabase(uri = config.MONGODB_URI) {
     autoIndex: !config.isProduction,
   });
   transactionsAvailable = await detectTransactionSupport();
+  if (config.isProduction) {
+    try {
+      if (!transactionsAvailable) {
+        throw new Error('Production requires MongoDB transactions. Enable USE_TRANSACTIONS and connect to a replica set or sharded cluster.');
+      }
+      await Settlement.createIndexes();
+    } catch (error) {
+      await disconnectDatabase();
+      throw error;
+    }
+  }
   return connection;
 }
 
@@ -69,6 +81,7 @@ function supportsTransactions() {
  */
 async function withTransaction(work) {
   if (!transactionsAvailable) {
+    if (config.isProduction) throw new ApiError(503, 'TRANSACTIONS_UNAVAILABLE', 'Database transactions are unavailable');
     return work({ session: null });
   }
   const session = await mongoose.startSession();

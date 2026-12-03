@@ -123,7 +123,7 @@ async function main() {
   }
 
   const razorpayKey = await call('GET', '/razorpay/key', { token });
-  record('GET /razorpay/key', razorpayKey.status === 200 && Boolean(razorpayKey.json?.data?.keyId), `keyId present`);
+  record('GET /razorpay/key', razorpayKey.status === 410 && razorpayKey.json?.error?.code === 'ONLINE_PAYMENT_DISABLED', `in-app payments disabled`);
 
   const forbidden = await call('GET', '/groups', { token: 'not.a.real.token' });
   record('rejected invalid token', forbidden.status === 401, `status ${forbidden.status}`);

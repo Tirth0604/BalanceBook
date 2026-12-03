@@ -96,19 +96,6 @@ export const settlementsApi = createApi({
       query: () => '/settlements/history',
       providesTags: [{ type: 'Settlement', id: 'HISTORY' }],
     }),
-    createRazorpayOrder: builder.mutation({
-      query: (body) => ({ url: '/settlements/razorpay/create-order', method: 'POST', body }),
-    }),
-    verifyRazorpayPayment: builder.mutation({
-      query: (body) => ({ url: '/settlements/razorpay/verify', method: 'POST', body }),
-      invalidatesTags: (_r, _e, body) => [
-        ...moneyTags(body?.groupId),
-        { type: 'Settlement', id: 'LIST' },
-        { type: 'Settlement', id: `GROUP:${body?.groupId}` },
-        { type: 'SettlementDetail', id: String(body?.settlementId) },
-        'Notification',
-      ],
-    }),
   }),
 })
 
@@ -122,8 +109,6 @@ export const {
   useCancelSettlementMutation,
   useListMySettlementsQuery,
   useSettlementHistoryQuery,
-  useCreateRazorpayOrderMutation,
-  useVerifyRazorpayPaymentMutation,
 } = settlementsApi
 
 export default settlementsApi

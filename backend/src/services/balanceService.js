@@ -75,18 +75,17 @@ async function buildBalances(groupId, { session = null } = {}) {
   const group = await withSession(Group.findById(groupId), session);
   if (!group) throw ApiError.notFound('Group not found');
 
-  const [expenseDocs, settlementDocs] = await Promise.all([
-    withSession(Expense.find({ groupId: group._id, isDeleted: false }).lean(), session),
-    withSession(Settlement.find({ groupId: group._id }).lean(), session),
-  ]);
+  const expenseDocs = await withSession(Expense.find({ groupId: group._id, isDeleted: false }).lean(), session);
+  const settlementDocs = await withSession(Settlement.find({ groupId: group._id }).lean(), session);
 
   const memberIds = group.activeMemberIds();
   const expenses = expenseDocs.map(expenseRow);
   const settlements = settlementDocs.map(settlementRow);
 
   const balances = computeNetBalances({ memberIds, expenses, settlements });
+  const groupTotalMinor = expenses.reduce((sum, expense) => money.add(sum, expense.groupAmountMinor), 0);
 
-  return { group, currency: group.baseCurrency, memberIds, expenses, settlements, balances };
+  return { group, currency: group.baseCurrency, memberIds, expenses, settlements, balances, groupTotalMinor };
 }
 
 /**
@@ -108,8 +107,7 @@ function assertGroupInvariant(groupId, balances) {
 /**
  * Per-counterparty "you owe / owed to you" view derived from the pairwise IOU graph. The
  * net per member equals that member's overall balance, so this only needs the debt edges;
- * `debtBetween(from, to)` answers "how much does `from` currently owe `to`", which is the
- * ceiling `recordSettlement` enforces.
+ * `debtBetween(from, to)` returns a direct IOU before optimizing the group ledger.
  */
 function pairwiseOwedTo({ balances, memberIds, debts = [] } = {}) {
   const matrix = new Map();
@@ -182,13 +180,11 @@ async function computeGroupBalances(groupId, { session = null, viewerId = null }
     };
   });
 
-  const groupTotalMinor = snapshot.expenses.reduce((sum, expense) => sum + expense.groupAmountMinor, 0);
-
   return {
     groupId: toId(snapshot.group._id),
     currency: snapshot.currency,
     members,
-    groupTotalMinor,
+    groupTotalMinor: snapshot.groupTotalMinor,
     isSettledUp: snapshot.balances.every((balance) => balance.netMinor === 0),
   };
 }

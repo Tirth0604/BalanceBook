@@ -39,14 +39,13 @@ function allocateByLargestRemainder(totalMinor, weighted) {
     if (!Number.isInteger(item.weight) || item.weight <= 0) {
       throw new MoneyError('INVALID_WEIGHT', `Weight for ${item.userId} must be a positive integer`);
     }
-    return sum + item.weight;
-  }, 0);
+    return sum + BigInt(item.weight);
+  }, 0n);
 
   const rows = weighted.map((item) => {
-    const product = totalMinor * item.weight;
-    // Keep the division in integers: quotient + remainder is exact for our range.
-    const base = Math.floor(product / totalWeight);
-    const residue = product - base * totalWeight;
+    const product = BigInt(totalMinor) * BigInt(item.weight);
+    const base = Number(product / totalWeight);
+    const residue = product % totalWeight;
     return { ...item, shareMinor: base, residue };
   });
 
@@ -58,7 +57,7 @@ function allocateByLargestRemainder(totalMinor, weighted) {
   }
 
   const order = [...rows].sort((a, b) => {
-    if (b.residue !== a.residue) return b.residue - a.residue;
+    if (b.residue !== a.residue) return a.residue > b.residue ? -1 : 1;
     return a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0;
   });
 
@@ -122,6 +121,7 @@ function splitPercentage(totalMinor, entries) {
  * the sum must match the total to the paisa, otherwise the expense is rejected.
  */
 function splitExact(totalMinor, entries, currencyCode) {
+  assertMinor(totalMinor);
   const list = normaliseParticipants(entries);
   const rows = list.map((item) => {
     const source = item.shareMinor != null ? item.shareMinor : item.share;
@@ -135,12 +135,16 @@ function splitExact(totalMinor, entries, currencyCode) {
     return { userId: item.userId, shareMinor };
   });
 
-  const sum = rows.reduce((total, row) => total + row.shareMinor, 0);
-  if (sum !== totalMinor) {
+  const sum = rows.reduce((total, row) => total + BigInt(row.shareMinor), 0n);
+  if (sum !== BigInt(totalMinor)) {
     throw new MoneyError(
       'SHARE_SUM_MISMATCH',
       `Shares total ${sum} minor units but the expense is ${totalMinor} minor units`,
-      { expectedMinor: totalMinor, receivedMinor: sum, differenceMinor: totalMinor - sum },
+      {
+        expectedMinor: totalMinor,
+        receivedMinor: sum <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(sum) : sum.toString(),
+        differenceMinor: sum <= BigInt(Number.MAX_SAFE_INTEGER) ? totalMinor - Number(sum) : (BigInt(totalMinor) - sum).toString(),
+      },
     );
   }
   return rows;

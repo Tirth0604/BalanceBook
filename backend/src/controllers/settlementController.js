@@ -64,22 +64,6 @@ const history = asyncHandler(async (req, res) => {
   return ApiResponse.send(res, groups);
 });
 
-const createRazorpayOrder = asyncHandler(async (req, res) => {
-  const body = req.validatedBody;
-  const order = await settlementService.createRazorpayOrder(body, { viewerId: req.userId });
-  return ApiResponse.send(res, order);
-});
-
-const verifyRazorpayPayment = asyncHandler(async (req, res) => {
-  const body = req.validatedBody;
-  const settlement = await settlementService.verifyAndCompleteRazorpaySettlement(body, { viewerId: req.userId });
-  return ApiResponse.send(res, settlement);
-});
-
-const razorpayWebhook = asyncHandler(async (req, res) => {
-  return ApiResponse.send(res, { received: true });
-});
-
 module.exports = {
   record,
   confirm,
@@ -89,7 +73,4 @@ module.exports = {
   listForGroup,
   listForMe,
   history,
-  createRazorpayOrder,
-  verifyRazorpayPayment,
-  razorpayWebhook,
 };

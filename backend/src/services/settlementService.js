@@ -12,12 +12,10 @@ const money = require('../utils/money');
 const { withTransaction } = require('../config/db');
 const { SETTLEMENT_STATUS } = require('../utils/constants');
 const { parsePagination, buildMeta } = require('../utils/pagination');
-const { computePairwiseDebts } = require('../algorithms/balanceCalculator');
 const Group = require('../models/Group');
 const Settlement = require('../models/Settlement');
-const { buildBalances, assertGroupInvariant, pairwiseOwedTo, withSession, toId } = require('./balanceService');
+const { buildBalances, assertGroupInvariant, withSession, toId } = require('./balanceService');
 const { notify, broadcastGroup } = require('./notificationService');
-const razorpayService = require('./razorpayService');
 
 const UNCONFIRMED_STATUSES = new Set([SETTLEMENT_STATUS.PENDING, SETTLEMENT_STATUS.AWAITING_CONFIRMATION]);
 
@@ -81,7 +79,7 @@ function toSettlementDto(settlement, viewerId) {
     confirmedAt: settlement.confirmedAt ?? null,
     confirmedBy: settlement.confirmedBy ? userRef(settlement.confirmedBy) : null,
     rejectedReason: settlement.rejectedReason ?? null,
-    canConfirm: isReceiver && isAwaiting,
+    canConfirm: isReceiver && isAwaiting && settlement.paymentMethod !== 'razorpay',
     canReject: isReceiver && isAwaiting,
   };
 }
@@ -90,19 +88,33 @@ async function findPopulated(id, session) {
   return withSession(Settlement.findById(id).populate(POPULATE), session);
 }
 
-/**
- * Records a settlement in `awaiting_confirmation`. The amount is capped at the payer's
- * outstanding debt to that specific receiver (the pairwise view), never the whole group net,
- * so a payer cannot over-pay one creditor using another group member's money.
- */
+function assertPayableGroup(group, payerId, receiverId) {
+  if (group.archivedAt) throw ApiError.conflict('Archived groups are read-only');
+  if (!group.isMember(payerId) || !group.isMember(receiverId)) {
+    throw ApiError.forbidden('Payer and receiver must both be active members of this group');
+  }
+}
+
+function assertOutstanding(snapshot, payerId, receiverId, amountMinor, currency) {
+  assertGroupInvariant(snapshot.group._id, snapshot.balances);
+  const payer = snapshot.balances.find(({ userId }) => userId === payerId);
+  const receiver = snapshot.balances.find(({ userId }) => userId === receiverId);
+  // Net positions are the same limits the transfer solvers use. A bilateral IOU
+  // may already have been offset by an optimized transfer elsewhere in the group.
+  const outstanding = Math.max(0, Math.min(-(payer?.netMinor ?? 0), receiver?.netMinor ?? 0));
+  if (amountMinor > outstanding) {
+    throw ApiError.unprocessable(
+      `Amount exceeds what the payer owes this receiver (max ${money.format(outstanding, currency)})`,
+      { allowedMaxMinor: outstanding, path: 'amount' },
+    );
+  }
+}
+
+/** Records an external payment and leaves the ledger unchanged until the receiver confirms. */
 async function recordSettlement(payload, { viewerId, idempotencyKey } = {}) {
   const outcome = await withTransaction(async ({ session }) => {
-    const key = idempotencyKey || payload.idempotencyKey || null;
-
-    if (key) {
-      const existing = await withSession(Settlement.findOne({ idempotencyKey: key }).populate(POPULATE), session);
-      if (existing) return { settlement: existing, created: false, replayed: true };
-    }
+    const key = (idempotencyKey || payload.idempotencyKey || '').trim() || null;
+    if (key?.length > 128) throw ApiError.unprocessable('Idempotency key must be at most 128 characters');
 
     const group = await withSession(Group.findById(payload.groupId), session);
     if (!group) throw ApiError.notFound('Group not found');
@@ -111,9 +123,7 @@ async function recordSettlement(payload, { viewerId, idempotencyKey } = {}) {
     const receiverId = toId(payload.receiverId);
 
     // Both sides must be active members before any money is committed to the ledger.
-    if (!group.isMember(payerId) || !group.isMember(receiverId)) {
-      throw ApiError.forbidden('Payer and receiver must both be active members of this group');
-    }
+    assertPayableGroup(group, payerId, receiverId);
     if (payerId === receiverId) {
       throw new ApiError(422, 'VALIDATION_ERROR', 'A settlement cannot pay itself');
     }
@@ -128,27 +138,25 @@ async function recordSettlement(payload, { viewerId, idempotencyKey } = {}) {
 
     const amountMinor = money.toMinor(payload.amount, currency);
     if (amountMinor <= 0) throw new ApiError(422, 'VALIDATION_ERROR', 'Settlement amount must be greater than zero');
+    const paymentMethod = payload.paymentMethod || 'cash';
+    if (paymentMethod === 'razorpay') throw ApiError.unprocessable('Select a payment method used outside BalanceBook');
+
+    if (key) {
+      await Group.lockLedger(group._id, session);
+      const existing = await withSession(Settlement.findOne({ idempotencyKey: key }).populate(POPULATE), session);
+      if (existing) {
+        if (toId(existing.initiatedBy?._id) !== viewerId || toId(existing.groupId?._id) !== toId(group._id)
+          || toId(existing.payerId?._id) !== payerId || toId(existing.receiverId?._id) !== receiverId
+          || existing.amountMinor !== amountMinor || existing.currency !== currency
+          || existing.paymentMethod !== paymentMethod || existing.note !== (payload.note || '')) {
+          throw ApiError.conflict('Idempotency key cannot be reused for this request');
+        }
+        return { settlement: existing, created: false, replayed: true };
+      }
+    }
 
     const snapshot = await buildBalances(payload.groupId, { session });
-    assertGroupInvariant(snapshot.group._id, snapshot.balances);
-    const debts = pairwiseOwedTo({
-      balances: snapshot.balances,
-      memberIds: snapshot.memberIds,
-      debts: computePairwiseDebts({
-        memberIds: snapshot.memberIds,
-        expenses: snapshot.expenses,
-        settlements: snapshot.settlements,
-      }),
-    });
-    const outstanding = debts.debtBetween(payerId, receiverId);
-    if (amountMinor > outstanding) {
-      throw new ApiError(
-        422,
-        'VALIDATION_ERROR',
-        `Amount exceeds what the payer owes this receiver (max ${money.format(outstanding, currency)})`,
-        { allowedMaxMinor: outstanding, path: 'amount' },
-      );
-    }
+    assertOutstanding(snapshot, payerId, receiverId, amountMinor, currency);
 
     const [created] = await Settlement.create(
       [
@@ -159,7 +167,7 @@ async function recordSettlement(payload, { viewerId, idempotencyKey } = {}) {
           amountMinor,
           currency,
           status: SETTLEMENT_STATUS.AWAITING_CONFIRMATION,
-          paymentMethod: payload.paymentMethod || 'cash',
+          paymentMethod,
           note: payload.note || '',
           initiatedBy: viewerId,
           idempotencyKey: key,
@@ -200,6 +208,16 @@ async function confirmSettlement(id, viewerId) {
       // Confirming an already-completed (or otherwise closed) settlement is a conflict.
       throw ApiError.conflict('This settlement is not awaiting confirmation');
     }
+    if (doc.paymentMethod === 'razorpay') throw ApiError.conflict('Online payment records require provider reconciliation');
+
+    const groupId = doc.groupId?._id ?? doc.groupId;
+    const payerId = toId(doc.payerId?._id ?? doc.payerId);
+    const receiverId = toId(doc.receiverId?._id ?? doc.receiverId);
+    // Confirmations in the same group must share a write so conflicting transactions retry.
+    await Group.lockLedger(groupId, session);
+    const before = await buildBalances(groupId, { session });
+    assertPayableGroup(before.group, payerId, receiverId);
+    assertOutstanding(before, payerId, receiverId, doc.amountMinor, doc.currency);
 
     const from = doc.status;
     const now = new Date();
@@ -209,7 +227,7 @@ async function confirmSettlement(id, viewerId) {
     doc.auditTrail.push({ action: 'confirmed', by: viewerId, from, to: doc.status, at: now });
     await doc.save(saveOptions(session));
 
-    const snapshot = await buildBalances(doc.groupId?._id ?? doc.groupId, { session });
+    const snapshot = await buildBalances(groupId, { session });
     assertGroupInvariant(snapshot.group._id, snapshot.balances);
 
     await notify({
@@ -421,209 +439,6 @@ async function mySummary(viewerId, { currency } = {}) {
   };
 }
 
-/**
- * Creates a Razorpay Order for online payment settling.
- */
-async function createRazorpayOrder(payload, { viewerId }) {
-  const group = await Group.findById(payload.groupId);
-  if (!group) throw ApiError.notFound('Group not found');
-
-  const payerId = toId(viewerId);
-  const receiverId = toId(payload.receiverId);
-
-  if (!group.isMember(payerId) || !group.isMember(receiverId)) {
-    throw ApiError.forbidden('Payer and receiver must both be active members of this group');
-  }
-  if (payerId === receiverId) {
-    throw new ApiError(422, 'VALIDATION_ERROR', 'A settlement cannot pay itself');
-  }
-
-  const currency = (payload.currency || group.baseCurrency || 'INR').toUpperCase();
-  const amountMinor = money.toMinor(payload.amount, currency);
-  if (amountMinor <= 0) {
-    throw new ApiError(422, 'VALIDATION_ERROR', 'Settlement amount must be greater than zero');
-  }
-
-  let existingSettlement = null;
-  if (payload.settlementId) {
-    existingSettlement = await Settlement.findById(payload.settlementId);
-    if (!existingSettlement) throw ApiError.notFound('Settlement not found');
-    if (
-      existingSettlement.status !== SETTLEMENT_STATUS.AWAITING_CONFIRMATION &&
-      existingSettlement.status !== SETTLEMENT_STATUS.PENDING
-    ) {
-      throw ApiError.conflict('This settlement is already processed');
-    }
-    if (toId(existingSettlement.payerId) !== payerId) {
-      throw ApiError.forbidden('Only the payer can pay this settlement');
-    }
-  } else {
-    const snapshot = await buildBalances(payload.groupId);
-    assertGroupInvariant(snapshot.group._id, snapshot.balances);
-    const debts = pairwiseOwedTo({
-      balances: snapshot.balances,
-      memberIds: snapshot.memberIds,
-      debts: computePairwiseDebts({
-        memberIds: snapshot.memberIds,
-        expenses: snapshot.expenses,
-        settlements: snapshot.settlements,
-      }),
-    });
-    const outstanding = debts.debtBetween(payerId, receiverId);
-    if (amountMinor > outstanding) {
-      throw new ApiError(
-        422,
-        'VALIDATION_ERROR',
-        `Amount exceeds what the payer owes this receiver (max ${money.format(outstanding, currency)})`,
-        { allowedMaxMinor: outstanding, path: 'amount' },
-      );
-    }
-  }
-
-  const receipt = `rcpt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-  const order = await razorpayService.createOrder({
-    amountMinor,
-    currency,
-    receipt,
-    notes: {
-      groupId: String(group._id),
-      payerId: String(payerId),
-      receiverId: String(receiverId),
-      settlementId: payload.settlementId ? String(payload.settlementId) : '',
-      note: payload.note || '',
-    },
-  });
-
-  if (existingSettlement) {
-    existingSettlement.razorpayOrderId = order.orderId;
-    await existingSettlement.save();
-  }
-
-  return {
-    orderId: order.orderId,
-    amountMinor: order.amount,
-    amount: money.fromMinor(order.amount, currency),
-    currency: order.currency,
-    keyId: order.keyId,
-    groupId: toId(group._id),
-    receiverId,
-    payerId,
-    settlementId: payload.settlementId ? toId(payload.settlementId) : null,
-  };
-}
-
-/**
- * Verifies Razorpay payment signature and marks/creates the settlement as completed.
- */
-async function verifyAndCompleteRazorpaySettlement(payload, { viewerId }) {
-  const {
-    groupId,
-    receiverId,
-    amount,
-    currency: reqCurrency,
-    note,
-    settlementId,
-    razorpayOrderId,
-    razorpayPaymentId,
-    razorpaySignature,
-  } = payload;
-
-  const isValid = razorpayService.verifyPaymentSignature({
-    razorpayOrderId,
-    razorpayPaymentId,
-    razorpaySignature,
-  });
-
-  if (!isValid) {
-    throw ApiError.badRequest('Invalid Razorpay payment signature');
-  }
-
-  const payerId = toId(viewerId);
-  const targetReceiverId = toId(receiverId);
-
-  const settlement = await withTransaction(async ({ session }) => {
-    const group = await withSession(Group.findById(groupId), session);
-    if (!group) throw ApiError.notFound('Group not found');
-    const currency = (reqCurrency || group.baseCurrency || 'INR').toUpperCase();
-    const amountMinor = money.toMinor(amount, currency);
-
-    let doc;
-    if (settlementId) {
-      doc = await withSession(Settlement.findById(settlementId).populate(POPULATE), session);
-      if (!doc) throw ApiError.notFound('Settlement not found');
-      if (doc.status === SETTLEMENT_STATUS.COMPLETED) {
-        return doc;
-      }
-      doc.status = SETTLEMENT_STATUS.COMPLETED;
-      doc.paymentMethod = 'razorpay';
-      doc.razorpayOrderId = razorpayOrderId;
-      doc.razorpayPaymentId = razorpayPaymentId;
-      doc.razorpaySignature = razorpaySignature;
-      doc.razorpayStatus = 'captured';
-      doc.confirmedAt = new Date();
-      doc.confirmedBy = payerId;
-      doc.auditTrail.push({
-        action: 'paid_via_razorpay',
-        by: payerId,
-        at: new Date(),
-        note: `Verified Razorpay payment ${razorpayPaymentId}`,
-      });
-      await doc.save(saveOptions(session));
-    } else {
-      const [created] = await Settlement.create(
-        [
-          {
-            groupId: group._id,
-            payerId,
-            receiverId: targetReceiverId,
-            amountMinor,
-            currency,
-            status: SETTLEMENT_STATUS.COMPLETED,
-            paymentMethod: 'razorpay',
-            note: note || 'Settled via Razorpay',
-            initiatedBy: payerId,
-            confirmedAt: new Date(),
-            confirmedBy: payerId,
-            razorpayOrderId,
-            razorpayPaymentId,
-            razorpaySignature,
-            razorpayStatus: 'captured',
-            auditTrail: [
-              {
-                action: 'created_and_completed_via_razorpay',
-                by: payerId,
-                at: new Date(),
-                note: `Verified Razorpay payment ${razorpayPaymentId}`,
-              },
-            ],
-          },
-        ],
-        saveOptions(session),
-      );
-      doc = await findPopulated(created._id, session);
-    }
-
-    const snapshot = await buildBalances(group._id, { session });
-    assertGroupInvariant(snapshot.group._id, snapshot.balances);
-
-    await notify({
-      userIds: [targetReceiverId],
-      groupId: toId(group._id),
-      type: 'settlement_confirmed',
-      title: 'Payment received via Razorpay',
-      body: `${money.format(amountMinor, currency)} was paid to you online via Razorpay.`,
-      payload: { settlementId: toId(doc._id), groupId: toId(group._id) },
-      session,
-    });
-
-    return doc;
-  });
-
-  broadcastGroup(toId(groupId), 'balance:changed', { groupId: toId(groupId) });
-
-  return toSettlementDto(settlement, viewerId);
-}
-
 module.exports = {
   recordSettlement,
   confirmSettlement,
@@ -635,6 +450,4 @@ module.exports = {
   history,
   mySummary,
   toSettlementDto,
-  createRazorpayOrder,
-  verifyAndCompleteRazorpaySettlement,
 };

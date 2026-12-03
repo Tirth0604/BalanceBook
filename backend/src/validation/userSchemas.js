@@ -24,7 +24,7 @@ const updateProfile = z.object({
 });
 
 const changePassword = z.object({
-  currentPassword: z.string({ required_error: 'Current password is required' }).min(1).max(128),
+  currentPassword: z.string({ error: (issue) => issue.input === undefined ? 'Current password is required' : undefined }).min(1).max(128),
   newPassword: password,
 });
 
@@ -40,7 +40,7 @@ const avatar = z.object({
 });
 
 const deleteAccount = z.object({
-  confirm: z.literal('DELETE', { errorMap: () => ({ message: 'Type DELETE to confirm this action' }) }),
+  confirm: z.literal('DELETE', { error: 'Type DELETE to confirm this action' }),
 });
 
 /** Invite-name lookup: `q` is matched against the full email or a name prefix. */
