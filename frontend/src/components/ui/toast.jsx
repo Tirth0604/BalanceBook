@@ -88,6 +88,7 @@ export function ToastProvider({ children }) {
         ? createPortal(
             <>
               <div
+                role="region"
                 aria-live="polite"
                 aria-label="Notifications"
                 className="pointer-events-none fixed bottom-20 right-4 z-[60] flex w-full max-w-sm flex-col gap-2 sm:bottom-6 sm:right-6"

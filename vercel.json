@@ -2,14 +2,22 @@
   "rewrites": [
     {
       "source": "/api/:path*",
+      "has": [{ "type": "host", "value": "balance-book-git-codex-balancebook-staging-release-tirth-e6f9.vercel.app" }],
+      "destination": "https://balancebook-staging.onrender.com/api/:path*"
+    },
+    {
+      "source": "/api/:path*",
+      "has": [{ "type": "host", "value": "balance-book-five.vercel.app" }],
       "destination": "https://balancebook-l2nt.onrender.com/api/:path*"
     },
     {
       "source": "/uploads/:path*",
+      "has": [{ "type": "host", "value": "balance-book-five.vercel.app" }],
       "destination": "https://balancebook-l2nt.onrender.com/uploads/:path*"
     },
     {
       "source": "/socket.io/:path*",
+      "has": [{ "type": "host", "value": "balance-book-five.vercel.app" }],
       "destination": "https://balancebook-l2nt.onrender.com/socket.io/:path*"
     },
     {

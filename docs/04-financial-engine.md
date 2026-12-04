@@ -59,6 +59,8 @@ computeNetBalances({ expenses, settlements, memberIds }) → [{ userId, netMinor
 
 Positive = is owed money (creditor). Negative = owes money (debtor).
 
+Split products and ledger accumulation use exact integer intermediates. The API returns safe integer minor units. A result outside that range is rejected, and transactional expense and settlement writes roll back when the resulting ledger fails validation.
+
 Input is already-converted to the **group base currency** (`groupAmountMinor`); mixing
 currencies inside one group ledger is not allowed by design.
 

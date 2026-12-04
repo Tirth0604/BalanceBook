@@ -81,9 +81,7 @@ export function InviteDialog({ group, canManage = true, trigger }) {
     }
   }
 
-  const inviteLink = group?.invitationCode
-    ? `${window.location.origin}/join?code=${group.invitationCode}`
-    : null
+  const inviteLink = group?.invitationUrl
 
   const copy = async (value, label) => {
     try {

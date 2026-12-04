@@ -60,7 +60,7 @@
   --card-foreground: var(--bb-navy-800);
   --muted: var(--bb-surface-sunken);
   --muted-foreground: var(--bb-slate-600);
-  --caption: var(--bb-slate-400);
+  --caption: var(--bb-slate-600);
   --border: var(--bb-line);
   --input: var(--bb-line);
   --ring: var(--bb-indigo-600);
@@ -73,12 +73,12 @@
   /* receivable — money coming to you */
   --success: var(--bb-emerald-600);
   --success-muted: var(--bb-emerald-50);
-  --success-foreground: var(--bb-emerald-600);
+  --success-foreground: #065F46;
 
   /* payable — money going out */
   --danger: var(--bb-rose-600);
   --danger-muted: var(--bb-rose-50);
-  --danger-foreground: var(--bb-rose-600);
+  --danger-foreground: #9F1239;
 
   --warning: var(--bb-amber-500);
   --warning-muted: #FDF6EC;
@@ -105,7 +105,7 @@
   --card-foreground: #E7EDF6;
   --muted: #182A47;
   --muted-foreground: #9FB0C6;
-  --caption: #6E819C;
+  --caption: #9FB0C6;
   --border: #22304A;
   --input: #22304A;
   --ring: #8B93F8;

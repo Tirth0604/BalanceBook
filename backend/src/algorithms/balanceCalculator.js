@@ -40,11 +40,10 @@ function computeNetBalances({ memberIds = [], expenses = [], settlements = [], s
     if (!ledger.has(userId)) {
       ledger.set(userId, {
         userId,
-        paidMinor: 0,
-        consumedMinor: 0,
-        settledInMinor: 0,
-        settledOutMinor: 0,
-        netMinor: 0,
+        paidMinor: 0n,
+        consumedMinor: 0n,
+        settledInMinor: 0n,
+        settledOutMinor: 0n,
       });
     }
     return ledger.get(userId);
@@ -56,20 +55,20 @@ function computeNetBalances({ memberIds = [], expenses = [], settlements = [], s
     if (expense.isDeleted) continue;
     const totalMinor = assertMinor(expense.groupAmountMinor ?? expense.totalMinor);
     const payer = ensure(toId(expense.paidBy));
-    payer.paidMinor += totalMinor;
+    payer.paidMinor += BigInt(totalMinor);
 
     const participants = expense.participants || [];
     if (participants.length === 0) {
       throw new MoneyError('MALFORMED_EXPENSE', `Expense ${expense.id || ''} has no participants`);
     }
-    let shareSum = 0;
+    let shareSum = 0n;
     for (const participant of participants) {
       const row = ensure(toId(participant.userId));
       const share = assertMinor(participant.shareMinor);
-      row.consumedMinor += share;
-      shareSum += share;
+      row.consumedMinor += BigInt(share);
+      shareSum += BigInt(share);
     }
-    if (shareSum !== totalMinor) {
+    if (shareSum !== BigInt(totalMinor)) {
       throw new MoneyError(
         'MALFORMED_EXPENSE',
         `Expense ${expense.id || ''} shares (${shareSum}) do not sum to its total (${totalMinor})`,
@@ -88,16 +87,19 @@ function computeNetBalances({ memberIds = [], expenses = [], settlements = [], s
     if (payer.userId === receiver.userId) {
       throw new MoneyError('MALFORMED_SETTLEMENT', `Settlement ${settlement.id || ''} pays itself`);
     }
-    payer.settledOutMinor += amountMinor;
-    receiver.settledInMinor += amountMinor;
+    payer.settledOutMinor += BigInt(amountMinor);
+    receiver.settledInMinor += BigInt(amountMinor);
   }
 
   const balances = [...ledger.values()].map((row) => {
     // Receiving a repayment reduces what you are owed; making one reduces what you owe.
-    const netMinor = row.paidMinor - row.consumedMinor - row.settledInMinor + row.settledOutMinor;
-    assertMinor(netMinor);
+    const netMinor = assertMinor(Number(row.paidMinor - row.consumedMinor - row.settledInMinor + row.settledOutMinor));
     return {
-      ...row,
+      userId: row.userId,
+      paidMinor: assertMinor(Number(row.paidMinor)),
+      consumedMinor: assertMinor(Number(row.consumedMinor)),
+      settledInMinor: assertMinor(Number(row.settledInMinor)),
+      settledOutMinor: assertMinor(Number(row.settledOutMinor)),
       netMinor,
       status: netMinor > 0 ? 'creditor' : netMinor < 0 ? 'debtor' : 'settled',
     };
@@ -108,7 +110,7 @@ function computeNetBalances({ memberIds = [], expenses = [], settlements = [], s
 
 /** Sum of every net balance. The group invariant is that this is exactly zero. */
 function totalNet(balances) {
-  return balances.reduce((sum, row) => sum + row.netMinor, 0);
+  return assertMinor(Number(balances.reduce((sum, row) => sum + BigInt(row.netMinor), 0n)));
 }
 
 /**
@@ -120,7 +122,7 @@ function computePairwiseDebts({ memberIds = [], expenses = [], settlements = [] 
   const add = (from, to, amount) => {
     if (from === to || amount === 0) return;
     const key = `${from}->${to}`;
-    debts.set(key, (debts.get(key) || 0) + amount);
+    debts.set(key, (debts.get(key) || 0n) + BigInt(amount));
   };
 
   for (const expense of expenses) {
@@ -145,10 +147,10 @@ function computePairwiseDebts({ memberIds = [], expenses = [], settlements = [] 
     const [from, to] = key.split('->');
     // Cancel opposite-direction IOUs down to one net line per pair.
     const reverseKey = `${to}->${from}`;
-    const reverse = debts.get(reverseKey) || 0;
+    const reverse = debts.get(reverseKey) || 0n;
     const net = amountMinor - reverse;
     if (net <= 0) return null;
-    return { from, to, amountMinor: net };
+    return { from, to, amountMinor: assertMinor(Number(net)) };
   });
 
   const seen = new Set();

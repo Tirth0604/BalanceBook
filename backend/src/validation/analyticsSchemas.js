@@ -13,7 +13,7 @@ const { objectId, pageQuery } = field;
 const RANGE_VALUES = ['7d', '30d', '90d', 'this_month', 'last_month', 'this_year', 'custom', 'all'];
 
 const dateInput = z
-  .string({ required_error: 'A date is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'A date is required' : undefined })
   .trim()
   .regex(/^\d{4}-\d{2}-\d{2}(T.*)?$/, 'Use YYYY-MM-DD or an ISO-8601 date-time')
   .refine((value) => !Number.isNaN(new Date(value).getTime()), 'Date is not valid');

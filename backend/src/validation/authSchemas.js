@@ -20,7 +20,7 @@ function text({ min = 1, max = 200, required = true, allowOperator = false } = {
 }
 
 const email = z
-  .string({ required_error: 'Email is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Email is required' : undefined })
   .trim()
   .toLowerCase()
   .min(1, 'Email is required')
@@ -33,7 +33,7 @@ const email = z
  * bcrypt cost-12 work factor from a deliberately huge input.
  */
 const password = z
-  .string({ required_error: 'Password is required' })
+  .string({ error: (issue) => issue.input === undefined ? 'Password is required' : undefined })
   .min(8, 'Password must be at least 8 characters')
   .max(128, 'Password must be at most 128 characters')
   .regex(/[a-z]/, 'Password must contain a lower-case letter')
@@ -73,7 +73,7 @@ const login = z.object({
   email,
   // Login does not re-check strength: an old account may predate the current policy.
   password: z
-    .string({ required_error: 'Password is required' })
+    .string({ error: (issue) => issue.input === undefined ? 'Password is required' : undefined })
     .min(1, 'Password is required')
     .max(128),
 });

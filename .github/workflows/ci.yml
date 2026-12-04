@@ -43,6 +43,10 @@ jobs:
           NODE_ENV: test
           RATE_LIMIT_TEST: 0
 
+      - name: Financial oracle and production safeguards
+        working-directory: backend
+        run: node --test tests/qa/financial-oracle.test.cjs tests/qa/replica-ledger.test.cjs tests/qa/production-guards.test.cjs tests/qa/reconciliation.test.mjs
+
       - name: Boot the API and walk the golden path
         working-directory: backend
         run: npm run smoke

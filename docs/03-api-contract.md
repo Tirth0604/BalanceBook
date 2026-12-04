@@ -151,9 +151,11 @@ Validation matrix (enforced in `expenseService`, mirrored by zod):
 | GET | `/settlements/history` | completed, newest first, grouped by month |
 | GET | `/me/summary` | `{ totalOwedMinor, totalOwedToMeMinor, netMinor, currency, groupCount, pendingSettlements }` |
 
-Rules: an over-payment (amount > payer's outstanding) → 422.
-Confirming twice → 409. Same `idempotencyKey` → 200 with the original settlement.
-Self-payment → 422. Non-member on either side → 403.
+Record payments made outside BalanceBook. The cap is the lesser of the payer's net debt and the receiver's net credit, checked again on confirmation. Overpayments and self-payments return 422. Archived groups and repeat confirmations return 409. Both parties must be active group members.
+
+Replaying the same `idempotencyKey` with the same actor and payment details returns 200 and the original settlement. Reusing it with different details returns 409.
+
+The legacy Razorpay endpoints return 410 with `ONLINE_PAYMENT_DISABLED`. Existing payment records remain available for provider reconciliation.
 
 ## Analytics / Notifications / Advanced
 

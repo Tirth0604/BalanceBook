@@ -9,6 +9,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { humanizeApiError, fieldErrorsFrom } from '@/components/common/humanError'
 import Spinner from '@/components/ui/spinner'
+import { safeAuthDestination } from '@/lib/authDestination'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -18,7 +19,7 @@ export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const redirectParam = searchParams.get('redirect')
+  const redirectParam = safeAuthDestination(searchParams.get('redirect'))
   const pendingCode = (() => {
     try {
       return sessionStorage.getItem('pendingJoinCode')
@@ -27,7 +28,7 @@ export default function Login() {
     }
   })()
   const defaultDestination = pendingCode ? `/join?code=${encodeURIComponent(pendingCode)}` : '/dashboard'
-  const from = redirectParam || location.state?.from || defaultDestination
+  const from = redirectParam || safeAuthDestination(location.state?.from) || defaultDestination
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -71,13 +72,13 @@ export default function Login() {
       footer={
         <>
           New to BalanceBook?{' '}
-          <Link to="/register" className="font-medium text-primary hover:underline">
+          <Link to={from === '/dashboard' ? '/register' : `/register?${new URLSearchParams({ redirect: from })}`} className="font-medium text-primary hover:underline">
             Create an account
           </Link>
         </>
       }
     >
-      {status === 'loading' ? (
+      {status === 'unknown' || status === 'loading' ? (
         <div className="flex items-center justify-center py-16">
           <Spinner size={24} className="text-primary" />
         </div>

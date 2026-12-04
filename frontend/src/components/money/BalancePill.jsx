@@ -55,7 +55,7 @@ export function BalancePill({
     >
       <Icon className={size === 'sm' ? 'size-3' : 'size-3.5'} aria-hidden />
       <Money minor={Math.abs(net)} currency={currency} className="font-medium" />
-      <span className="text-[11px] leading-none uppercase tracking-wide opacity-80">{config.words}</span>
+      <span className="text-[11px] leading-none uppercase tracking-wide">{config.words}</span>
     </Comp>
   )
 }

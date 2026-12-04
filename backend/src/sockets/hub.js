@@ -6,6 +6,7 @@
  */
 
 const { Server } = require('socket.io');
+const { isOriginAllowed } = require('../config/origins');
 const { verifyAccessToken } = require('../middleware/authMiddleware');
 const Group = require('../models/Group');
 
@@ -17,7 +18,11 @@ const groupRoom = (groupId) => `group:${groupId}`;
 
 function attachSocket(server) {
   io = new Server(server, {
-    cors: { origin: true, credentials: true },
+    cors: {
+      origin: (origin, done) => done(null, isOriginAllowed(origin)),
+      credentials: true,
+    },
+    allowRequest: (req, done) => done(null, isOriginAllowed(req.headers.origin)),
     path: '/socket.io',
   });
 

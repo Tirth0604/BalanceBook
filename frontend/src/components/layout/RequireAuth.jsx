@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useAppSelector } from '@/store/hooks'
 import Spinner from '@/components/ui/spinner'
+import { safeAuthDestination } from '@/lib/authDestination'
 
 /** Gate: requires a resolved authenticated session. */
 export function RequireAuth() {
@@ -26,11 +27,13 @@ export function RequireAuth() {
   return <Outlet />
 }
 
-/** Gate for /login, /register: bounce authed users to the dashboard. */
+/** Redirect signed-in users away from guest pages, preserving an explicit return path. */
 export function RedirectIfAuthed() {
   const status = useAppSelector((state) => state.auth.status)
   const accessToken = useAppSelector((state) => state.auth.accessToken)
-  if (status === 'authenticated' && accessToken) return <Navigate to="/dashboard" replace />
+  const { search } = useLocation()
+  const destination = safeAuthDestination(new URLSearchParams(search).get('redirect'))
+  if (status === 'authenticated' && accessToken) return <Navigate to={destination || '/dashboard'} replace />
   return <Outlet />
 }
 

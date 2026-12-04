@@ -40,7 +40,7 @@ export function AuthLayout({ title, subtitle, children, footer, brandTitle = 'Sp
           </ul>
         </div>
 
-        <p className="text-sm text-white/45">Tracked money, not messages.</p>
+        <p className="text-sm text-white/75">Tracked money, not messages.</p>
       </aside>
 
       {/* form panel */}

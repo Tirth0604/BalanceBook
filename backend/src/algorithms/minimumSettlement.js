@@ -16,6 +16,7 @@
 
 const { greedySettlement, matchBalances } = require('./greedySettlement');
 const { validateSettlement } = require('./settlementValidator');
+const { add, assertMinor } = require('../utils/money');
 
 const DEFAULT_MAX_SIZE = 12;
 const CACHE_LIMIT = 64;
@@ -132,8 +133,13 @@ function minimumSettlement(balances, options = {}) {
     };
   }
 
-  const totalNet = rows.reduce((sum, row) => sum + row.netMinor, 0);
-  if (totalNet !== 0) {
+  let credit = 0;
+  const totalNet = rows.reduce((sum, row) => {
+    const amount = assertMinor(row.netMinor);
+    if (amount > 0) credit = add(credit, amount);
+    return sum + BigInt(amount);
+  }, 0n);
+  if (totalNet !== 0n) {
     throw Object.assign(
       new Error(`Group does not net to zero (sum ${totalNet}); refusing to optimise a broken ledger`),
       { code: 'BALANCES_NOT_BALANCED' },
@@ -180,7 +186,7 @@ function minimumSettlement(balances, options = {}) {
     algorithm: 'minimum',
     transactions: plan.transactions,
     transactionCount: plan.transactions.length,
-    amountMinor: plan.transactions.reduce((sum, row) => sum + row.amountMinor, 0),
+    amountMinor: credit,
     isSettledUp: plan.transactions.length === 0,
     parts: plan.parts,
     theoreticalMinimum: rows.length - plan.parts.length,

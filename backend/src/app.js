@@ -10,6 +10,7 @@ const morgan = require('morgan');
 const mongoSanitize = require('express-mongo-sanitize');
 
 const config = require('./config/env');
+const { isOriginAllowed } = require('./config/origins');
 const routes = require('./routes');
 const { errorMiddleware, notFoundMiddleware } = require('./middleware/errorMiddleware');
 const { supportsTransactions } = require('./config/db');
@@ -25,17 +26,6 @@ app.use(
     contentSecurityPolicy: config.isProduction ? undefined : false,
   }),
 );
-
-function isOriginAllowed(origin) {
-  if (!origin) return true;
-  if (config.CORS_ORIGINS && config.CORS_ORIGINS.includes(origin)) return true;
-  if (config.CLIENT_URL && origin === config.CLIENT_URL) return true;
-  // Automatically allow any Vercel domain (*.vercel.app)
-  if (/^https:\/\/([a-zA-Z0-9-]+\.)*vercel\.app$/.test(origin)) return true;
-  // Automatically allow local network IPs for mobile device testing (e.g. 192.168.x.x, 10.x.x.x, localhost)
-  if (/^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin)) return true;
-  return false;
-}
 
 app.use(
   cors({

@@ -44,6 +44,7 @@ const groupSchema = new mongoose.Schema(
     invitationCode: { type: String, unique: true, trim: true },
     isArchived: { type: Boolean, default: false },
     archivedAt: { type: Date, default: null },
+    ledgerRevision: { type: Number, default: 0, select: false },
     settledUpAt: { type: Date, default: null },
   },
   {
@@ -116,6 +117,12 @@ groupSchema.methods.canRemoveMember = function canRemoveMember(userId) {
     return { allowed: false, reason: 'LAST_ADMIN' };
   }
   return { allowed: true };
+};
+
+// Expense writes and settlement confirmations serialize on this document in a transaction.
+groupSchema.statics.lockLedger = function lockLedger(groupId, session) {
+  if (!session) return;
+  return this.updateOne({ _id: groupId }, { $inc: { ledgerRevision: 1 } }, { session, timestamps: false });
 };
 
 const Group = mongoose.model('Group', groupSchema);

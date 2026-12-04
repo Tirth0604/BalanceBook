@@ -30,7 +30,7 @@ const recordSettlement = z.object({
     .toUpperCase()
     .regex(/^[A-Z]{3}$/, 'Currency must be a 3-letter ISO code')
     .optional(),
-  paymentMethod: z.enum(PAYMENT_METHODS).optional(),
+  paymentMethod: z.enum(PAYMENT_METHODS.filter((method) => method !== 'razorpay')).optional(),
   note: z.string().trim().max(300).optional(),
   idempotencyKey: z.string().trim().min(1).max(128).optional(),
 });
@@ -40,7 +40,7 @@ const settlementParams = z.object({ id: objectId('settlement id') });
 // A rejection without a reason is meaningless for the payer, so it is required here.
 const rejectBody = z.object({
   reason: z
-    .string({ required_error: 'A reason is required' })
+    .string({ error: (issue) => issue.input === undefined ? 'A reason is required' : undefined })
     .trim()
     .min(1, 'A reason is required')
     .max(300, 'Reason must be at most 300 characters'),
@@ -71,37 +71,6 @@ const historyQuery = pageQuery.extend({
   groupId: objectId('group id').optional(),
 });
 
-const createRazorpayOrder = z.object({
-  groupId: objectId('group id'),
-  receiverId: objectId('receiver id'),
-  amount: decimalAmount,
-  currency: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{3}$/, 'Currency must be a 3-letter ISO code')
-    .optional(),
-  note: z.string().trim().max(300).optional(),
-  settlementId: objectId('settlement id').optional(),
-});
-
-const verifyRazorpayPayment = z.object({
-  groupId: objectId('group id'),
-  receiverId: objectId('receiver id'),
-  amount: decimalAmount,
-  currency: z
-    .string()
-    .trim()
-    .toUpperCase()
-    .regex(/^[A-Z]{3}$/, 'Currency must be a 3-letter ISO code')
-    .optional(),
-  note: z.string().trim().max(300).optional(),
-  settlementId: objectId('settlement id').optional(),
-  razorpayOrderId: z.string().trim().min(1, 'razorpayOrderId is required'),
-  razorpayPaymentId: z.string().trim().min(1, 'razorpayPaymentId is required'),
-  razorpaySignature: z.string().trim().min(1, 'razorpaySignature is required'),
-});
-
 module.exports = {
   recordSettlement,
   settlementParams,
@@ -112,6 +81,4 @@ module.exports = {
   listGroupSettlementsQuery,
   listMySettlementsQuery,
   historyQuery,
-  createRazorpayOrder,
-  verifyRazorpayPayment,
 };

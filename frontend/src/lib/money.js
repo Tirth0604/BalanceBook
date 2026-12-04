@@ -26,6 +26,7 @@ export const CURRENCIES = {
   CHF: { decimals: 2, locale: 'de-CH' },
   SAR: { decimals: 2, locale: 'ar-SA' },
   QAR: { decimals: 2, locale: 'ar-QA' },
+  JPY: { decimals: 0, locale: 'ja-JP' },
 }
 
 export const CURRENCY_CODES = Object.keys(CURRENCIES)
@@ -79,7 +80,7 @@ export function toMinor(amount, currency = 'INR') {
     throw new MoneyError('MONEY_INVALID', `Not a finite amount: "${amount}"`)
   }
   const minor = intPart * factor + fracPart
-  if (!Number.isSafeInteger(minor) || Math.abs(minor) >= MAX_MINOR) {
+  if (!Number.isSafeInteger(minor)) {
     throw new MoneyError('MONEY_OVERFLOW', `Amount exceeds safe range: "${amount}"`)
   }
   return negative ? -minor : minor
@@ -102,7 +103,7 @@ export function fromMinor(minor, currency = 'INR') {
 /** 300000 + "INR" → "₹3,000.00" (grouping per locale of the currency). */
 export function format(minor, currency = 'INR') {
   const { code, decimals, locale } = spec(currency)
-  const value = toMajor(minor, code)
+  const value = fromMinor(minor, code)
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: code,
@@ -188,21 +189,22 @@ export function previewPercentageSplit(totalMinor, entries = []) {
 
 /** Generic Hamilton allocation shared by percentage/custom weights. */
 export function allocateLargestRemainder(totalMinor, weighted = []) {
-  const total = Math.trunc(Number(totalMinor))
+  const total = Number(totalMinor)
+  if (!Number.isSafeInteger(total) || total < 0) throw new MoneyError('MONEY_INVALID', 'Split total must be a non-negative integer')
   if (weighted.length === 0) throw new MoneyError('NO_PARTICIPANTS', 'Split needs participants')
-  const sumWeight = weighted.reduce((acc, w) => acc + w.weight, 0)
-  if (sumWeight <= 0) throw new MoneyError('MONEY_INVALID', 'Weights must sum to a positive number')
+  const sumWeight = weighted.reduce((acc, { weight }) => {
+    if (!Number.isSafeInteger(weight) || weight <= 0) throw new MoneyError('MONEY_INVALID', 'Weights must be positive integers')
+    return acc + BigInt(weight)
+  }, 0n)
   const rows = weighted.map(({ userId, weight }) => {
-    const exact = (total * weight) / sumWeight
-    const base = Math.floor(exact)
-    return { userId, shareMinor: base, fraction: exact - base }
+    const product = BigInt(total) * BigInt(weight)
+    return { userId, shareMinor: Number(product / sumWeight), remainder: product % sumWeight }
   })
-  let remainder = total - rows.reduce((acc, r) => acc + r.shareMinor, 0)
-  const order = [...rows].sort(
-    (a, b) => b.fraction - a.fraction || String(a.userId).localeCompare(String(b.userId)),
-  )
+  const remainder = total - rows.reduce((acc, r) => acc + r.shareMinor, 0)
+  const compareIds = (a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0)
+  const order = [...rows].sort((a, b) => a.remainder === b.remainder ? compareIds(a, b) : a.remainder > b.remainder ? -1 : 1)
   for (let i = 0; i < remainder; i += 1) order[i].shareMinor += 1
-  rows.sort((a, b) => String(a.userId).localeCompare(String(b.userId)))
+  rows.sort(compareIds)
   const shares = rows.map((r) => r.shareMinor)
   assertConserves(shares, total)
   return rows.map(({ userId, shareMinor }) => ({ userId, shareMinor }))

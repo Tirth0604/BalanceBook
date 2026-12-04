@@ -9,6 +9,7 @@
  */
 
 const { validateSettlement } = require('./settlementValidator');
+const { add } = require('../utils/money');
 
 function asRows(balances) {
   return (balances || [])
@@ -37,8 +38,8 @@ function matchBalances(balances) {
     rows.filter((row) => row.netMinor > 0).map((row) => ({ userId: row.userId, magnitude: row.netMinor })),
   );
 
-  const totalDebt = debtors.reduce((sum, row) => sum + row.magnitude, 0);
-  const totalCredit = creditors.reduce((sum, row) => sum + row.magnitude, 0);
+  const totalDebt = debtors.reduce((sum, row) => add(sum, row.magnitude), 0);
+  const totalCredit = creditors.reduce((sum, row) => add(sum, row.magnitude), 0);
   if (totalDebt !== totalCredit) {
     // A group whose balances do not net to zero is a data bug, not an optimisation input.
     throw Object.assign(
@@ -80,7 +81,7 @@ function greedySettlement(balances) {
     algorithm: 'greedy',
     transactions,
     transactionCount: transactions.length,
-    amountMinor: transactions.reduce((sum, row) => sum + row.amountMinor, 0),
+    amountMinor: transactions.reduce((sum, row) => add(sum, row.amountMinor), 0),
     isSettledUp: transactions.length === 0,
   };
 }

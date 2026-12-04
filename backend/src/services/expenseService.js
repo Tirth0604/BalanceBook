@@ -15,6 +15,7 @@ const ApiError = require('../utils/ApiError');
 const { parsePagination, buildMeta, resolveRange } = require('../utils/pagination');
 const notificationService = require('./notificationService');
 const storageService = require('./storageService');
+const { buildBalances, assertGroupInvariant } = require('./balanceService');
 
 const { MoneyError } = money;
 
@@ -22,6 +23,12 @@ const USER_FIELDS = 'name email avatarUrl';
 const GROUP_FIELDS = 'name baseCurrency members';
 const MAX_FUTURE_DAYS = 1;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
+
+async function assertLedgerAfterWrite(groupId, session) {
+  if (!session) return;
+  const { balances } = await buildBalances(groupId, { session });
+  assertGroupInvariant(groupId, balances);
+}
 
 /** Split/money codes that blame the participants array rather than the total. */
 const PARTICIPANT_ERROR_CODES = new Set([
@@ -403,10 +410,12 @@ async function createExpense({ groupId, actorId, body, session } = {}) {
     session ?? null,
     async ({ session: scoped }) => {
       const group = await resolveGroup(groupId, actorId, scoped);
+      await Group.lockLedger(group._id, scoped);
       const plan = buildExpensePlan({ body, group });
       const [doc] = await Expense.create([{ ...plan, groupId: group._id, createdBy: actorId }], {
         session: scoped ?? null,
       });
+      await assertLedgerAfterWrite(group._id, scoped);
       await writeAudit({
         expense: doc,
         actorId,
@@ -443,6 +452,7 @@ async function updateExpense({ expenseId, actorId, body, session } = {}) {
       const group = await loadGroup(expense.groupId, scoped);
       assertGroupMemberRequired(group, actorId);
       assertCanModify(expense, group, actorId);
+      await Group.lockLedger(group._id, scoped);
 
       if (body.currency && body.amount == null) {
         throw ApiError.unprocessable('Changing currency requires a new amount', [
@@ -480,6 +490,7 @@ async function updateExpense({ expenseId, actorId, body, session } = {}) {
       Object.assign(expense, plan);
       expense.lastModifiedBy = toObjectId(actorId, 'actorId must be a valid user id');
       await expense.save({ session: scoped ?? null });
+      await assertLedgerAfterWrite(group._id, scoped);
 
       const after = financialSnapshot(expense);
       const changed = [];
@@ -525,12 +536,14 @@ async function deleteExpense({ expenseId, actorId, reason, session } = {}) {
       const group = await loadGroup(expense.groupId, scoped);
       assertGroupMemberRequired(group, actorId);
       assertCanModify(expense, group, actorId);
+      await Group.lockLedger(group._id, scoped);
 
       const previous = financialSnapshot(expense);
       expense.isDeleted = true;
       expense.deletedAt = new Date();
       expense.deletedBy = toObjectId(actorId, 'actorId must be a valid user id');
       await expense.save({ session: scoped ?? null });
+      await assertLedgerAfterWrite(group._id, scoped);
 
       await writeAudit({
         expense,

@@ -53,8 +53,8 @@ function SettlementExample() {
       <div className="border-b border-border bg-muted px-6 py-4">
         <CardTitle className="text-base">Why "settle up" costs you 3 payments — and one is enough</CardTitle>
         <CardDescription className="mt-1">
-          A weekend in Goa: Aarav paid the ₹1,000 cottage bill, Meera the ₹1,000 dinner, Kabir nothing.
-          Everyone owes an equal ₹1,000 share of the ₹3,000 total.
+          Meera paid ₹1,000 for a cottage shared with Aarav. Kabir paid ₹1,000 for a dinner shared with Aarav
+          and ₹1,000 for a ride shared with Meera. Each of the three owes ₹1,000 in total.
         </CardDescription>
       </div>
       <div className="grid gap-6 p-6 sm:grid-cols-2">
@@ -89,18 +89,18 @@ function SettlementExample() {
               Meera&apos;s receivable and payable cancel; Aarav pays Kabir directly. 66.67% fewer payments.
             </p>
           </div>
-          <div className="mt-3 grid grid-cols-3 gap-2">
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <div className="rounded-control border border-border px-2 py-2 text-center">
-              <BalancePill netMinor={50000} size="sm" className="scale-90" label="gets" />
+              <BalancePill netMinor={-100000} size="sm" label="pays" />
             </div>
             <div className="rounded-control border border-border px-2 py-2 text-center">
-              <BalancePill netMinor={0} size="sm" className="scale-90" label="even" />
+              <BalancePill netMinor={0} size="sm" label="even" />
             </div>
             <div className="rounded-control border border-border px-2 py-2 text-center">
-              <BalancePill netMinor={-50000} size="sm" className="scale-90" label="pays" />
+              <BalancePill netMinor={100000} size="sm" label="gets" />
             </div>
           </div>
-          <p className="mt-2 text-center text-[11px] text-caption">Aarav · Meera · Kabir — final positions</p>
+          <p className="mt-2 text-center text-[11px] text-caption">Aarav · Meera · Kabir — before settling</p>
         </div>
       </div>
     </Card>
@@ -145,7 +145,7 @@ export default function Landing() {
       </header>
 
       {/* hero */}
-      <section className="mx-auto grid max-w-[1280px] items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[7fr_5fr] lg:py-24">
+      <section className="mx-auto grid max-w-[1280px] grid-cols-1 items-center gap-12 px-4 py-16 sm:px-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:py-24">
         <div>
           <Badge tone="primary" className="mb-5">
             <Lock className="size-3" aria-hidden /> Your ledger, not someone else&apos;s spreadsheet
@@ -181,7 +181,7 @@ export default function Landing() {
         {/* product proof: real primitives, real money formatting — not a screenshot */}
         <div className="relative mx-auto w-full max-w-sm space-y-4 lg:max-w-md">
           <Card className="p-5">
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <p className="text-xs uppercase tracking-wide text-caption">Goa Trip · Net</p>
                 <Money minor={-875000} className="mt-1 block font-display text-3xl font-semibold text-danger-foreground" />

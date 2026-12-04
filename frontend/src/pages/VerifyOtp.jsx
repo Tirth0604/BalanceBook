@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { safeAuthDestination } from '@/lib/authDestination'
 import { useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { ShieldCheck, RefreshCw } from 'lucide-react'
 import AuthLayout from '@/components/layout/AuthLayout'
@@ -98,7 +99,7 @@ export default function VerifyOtp() {
     setError(null)
     try {
       await verifyOtp({ otp, email }).unwrap()
-      const redirectParam = searchParams.get('redirect')
+      const redirectParam = safeAuthDestination(searchParams.get('redirect'))
       const pendingCode = (() => {
         try {
           return sessionStorage.getItem('pendingJoinCode')

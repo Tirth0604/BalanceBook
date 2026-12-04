@@ -47,20 +47,17 @@ function toMinor(amount, currencyCode) {
   const meta = currency(currencyCode);
   if (typeof amount === 'number') {
     if (!Number.isFinite(amount)) throw new MoneyError('INVALID_AMOUNT', 'Amount must be a finite number');
-    if (Number.isInteger(amount) && Math.abs(amount) < 1e15) {
+    try {
       return toMinor(String(amount), currencyCode);
-    }
-    // Only accept floats that are already exact at this currency's precision.
-    const asFixed = amount.toFixed(meta.decimals);
-    if (Math.abs(Number(asFixed) - amount) > Number.EPSILON * Math.abs(amount)) {
+    } catch (error) {
+      if (error.code !== 'MONEY_PRECISION') throw error;
       throw new MoneyError('MONEY_PRECISION', `Amount ${amount} cannot be represented exactly in ${meta.code}`);
     }
-    return toMinor(asFixed, meta.code);
   }
 
   const raw = String(amount == null ? '' : amount).trim().replace(/,/g, '').replace(/\s/g, '');
   if (raw === '' || raw === '-' || raw === '+') throw new MoneyError('INVALID_AMOUNT', 'Amount is required');
-  if (!/^[+-]?\d*(\.\d*)?$/.test(raw)) throw new MoneyError('INVALID_AMOUNT', `Amount is not a decimal number: ${amount}`);
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)) throw new MoneyError('INVALID_AMOUNT', `Amount is not a decimal number: ${amount}`);
 
   const negative = raw.startsWith('-');
   const unsigned = raw.replace(/^[+-]/, '');
@@ -113,7 +110,7 @@ function format(minorAmount, currencyCode, { signed = false, hideSymbol = false 
     minimumFractionDigits: meta.decimals,
     maximumFractionDigits: meta.decimals,
     useGrouping: true,
-  }).format(Math.abs(Number(fromMinor(minor, meta.code))));
+  }).format(fromMinor(Math.abs(minor), meta.code));
   const prefix = hideSymbol ? '' : `${meta.symbol}${meta.symbol.length > 2 ? ' ' : ''}`;
   const sign = minor < 0 ? '-' : signed && minor > 0 ? '+' : '';
   return `${sign}${prefix}${formatted}`;

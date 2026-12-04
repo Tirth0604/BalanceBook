@@ -76,11 +76,11 @@ export const router = createBrowserRouter([
     children: [
       { path: 'join', Component: JoinGroup },
       { path: 'groups/join', Component: JoinGroup },
+      { path: 'login', Component: Login },
       {
         element: <RedirectIfAuthed />,
         children: [
           { index: true, Component: Landing },
-          { path: 'login', Component: Login },
           { path: 'register', Component: Register },
           { path: 'verify-otp', Component: VerifyOtp },
           { path: 'forgot-password', Component: ForgotPassword },

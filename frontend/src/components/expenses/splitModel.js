@@ -208,7 +208,7 @@ export function reconcileSplit({
     const rows = ids.map((userId) => {
       const shareMinor = byId.get(userId) ?? 0
       const bps = entries.find((e) => e.userId === userId).bps
-      const exactFloor = Math.floor((totalMinor * bps) / 10000)
+      const exactFloor = Number(BigInt(totalMinor) * BigInt(bps) / 10000n)
       return {
         userId,
         name: nameOf.get(userId) ?? '',
