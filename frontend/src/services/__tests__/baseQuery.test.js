@@ -37,6 +37,20 @@ afterEach(() => {
 })
 
 describe('envelope handling', () => {
+  it('reports a failed sign-up request without exposing the browser exception', async () => {
+    const fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))
+    vi.stubGlobal('fetch', fetch)
+    const result = await baseQueryWithReauth({
+      url: '/auth/register', method: 'POST', isPublicAuthCall: true,
+    }, makeApi(), {})
+    expect(result.error).toEqual({
+      status: 'FETCH_ERROR',
+      code: 'NETWORK_ERROR',
+      message: 'Could not connect to BalanceBook. Please try again in a moment.',
+    })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('unwraps data when there is no meta', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okEnvelope({ id: 'g1' })))
     const res = await baseQueryWithReauth('/groups/g1', makeApi(), {})

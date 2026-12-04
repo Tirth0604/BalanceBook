@@ -21,6 +21,15 @@ const rawBaseQuery = fetchBaseQuery({
 
 function unwrap(result) {
   if (result.error) {
+    if (result.error.status === 'FETCH_ERROR' || result.error.status === 'TIMEOUT_ERROR') {
+      return {
+        error: {
+          status: result.error.status,
+          code: 'NETWORK_ERROR',
+          message: 'Could not connect to BalanceBook. Please try again in a moment.',
+        },
+      }
+    }
     const raw = result.error.data ?? {}
     const err = raw.error || raw
     return {

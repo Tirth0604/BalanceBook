@@ -35,8 +35,8 @@ export function humanizeApiError(error, fallback = 'Something went wrong. Please
     if (message && !/^[A-Z0-9_]+$/.test(message) && !TECHNICAL_RE.test(message)) return message
     return CODE_MESSAGES[code]
   }
-  if (status === 0 || status === 'FETCH_ERROR') {
-    return 'You appear to be offline. Check your connection and try again.'
+  if (status === 0 || status === 'FETCH_ERROR' || status === 'TIMEOUT_ERROR') {
+    return 'Could not connect to BalanceBook. Please try again in a moment.'
   }
   if (message && !TECHNICAL_RE.test(message)) return message
   return fallback
