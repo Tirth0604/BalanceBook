@@ -9,6 +9,7 @@ const Invitation = require('../models/Invitation');
 const Expense = require('../models/Expense');
 const { GROUP_ROLE, MEMBER_STATUS } = require('../utils/constants');
 const { parsePagination, buildMeta } = require('../utils/pagination');
+const { groupInvitationUrl } = require('../utils/clientLinks');
 const { withTransaction } = require('../config/db');
 const authService = require('./authService');
 
@@ -98,6 +99,7 @@ function toGroupDto(group, viewerId, { users, includeMembers = true } = {}) {
     members: includeMembers ? group.members.map((member) => toMemberDto(member, users)) : undefined,
     memberCount: group.activeMembers().length,
     invitationCode: group.invitationCode,
+    invitationUrl: group.invitationCode ? groupInvitationUrl(group.invitationCode) : null,
     isArchived: Boolean(group.isArchived),
     createdAt: group.createdAt,
     updatedAt: group.updatedAt,

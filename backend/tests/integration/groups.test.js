@@ -84,6 +84,10 @@ describeApp('POST /groups', () => {
     expect(creator.status).toBe('active');
     expect(group.createdBy.id).toBe(owner.id);
     expect(group.invitationCode).toMatch(/^[A-Z0-9]{10}$/);
+    const link = new URL(group.invitationUrl);
+    expect(link.origin).toBe(new URL(require('../../src/config/env').CLIENT_URL).origin);
+    expect(link.pathname).toBe('/join');
+    expect(link.searchParams.get('code')).toBe(group.invitationCode);
   });
 
   it('rejects an anonymous caller', async () => {

@@ -1,5 +1,7 @@
 'use strict';
 
+const { groupInvitationUrl } = require('../utils/clientLinks');
+
 const nodemailer = require('nodemailer');
 const config = require('../config/env');
 
@@ -171,7 +173,7 @@ function templates() {
       };
     },
     groupInvitation({ groupName, inviterName, code, token }) {
-      const joinUrl = `${base}/join?code=${encodeURIComponent(code || '')}`;
+      const joinUrl = groupInvitationUrl(code || '');
       return {
         subject: `${inviterName} invited you to join "${groupName}" on BalanceBook`,
         text: `Hello!\n\n${inviterName} invited you to join the group "${groupName}" on BalanceBook to share and settle expenses.\n\nClick here to join directly:\n${joinUrl}\n\nInvitation Code: ${code || ''}`,
