@@ -14,6 +14,13 @@ vi.mock('@/hooks/useAuth', () => ({
 }))
 
 import Login from '../Login'
+import JoinGroup from '../JoinGroup'
+
+const { joinGroup } = vi.hoisted(() => ({ joinGroup: vi.fn() }))
+vi.mock('@/services/endpoints/groupsApi', () => ({
+  useJoinByCodeMutation: () => [joinGroup, { isLoading: false }],
+}))
+vi.mock('@/components/ui/toast', () => ({ useToast: () => ({ success: vi.fn() }) }))
 
 function renderLogin(initialEntry = '/login') {
   return render(
@@ -41,9 +48,39 @@ function fillAndSubmit(email = 'priya@example.com', password = 'hunter2pass') {
 
 describe('Login page', () => {
   beforeEach(() => {
+    sessionStorage.clear()
+    joinGroup.mockReset()
     mockAuth.login.mockReset()
     mockAuth.isAuthenticated = false
     mockAuth.status = 'anonymous'
+  })
+
+  it.each([true, false])('accepts the email invite with an existing session (%s)', async (signedIn) => {
+    mockAuth.isAuthenticated = signedIn
+    mockAuth.status = signedIn ? 'authenticated' : 'anonymous'
+    mockAuth.login.mockImplementation(async () => {
+      mockAuth.isAuthenticated = true
+      mockAuth.status = 'authenticated'
+      return { accessToken: 'tok' }
+    })
+    joinGroup.mockReturnValue({ unwrap: async () => ({ id: 'g1', name: 'Trip' }) })
+    render(
+      <MemoryRouter initialEntries={['/join?code=ABCDEF1234']}>
+        <Routes>
+          <Route path="/join" element={<JoinGroup />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/groups/g1" element={<div>invited group reached</div>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    if (!signedIn) {
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in to accept' }))
+      fillAndSubmit()
+    }
+    expect(await screen.findByText('invited group reached')).toBeInTheDocument()
+    expect(joinGroup).toHaveBeenCalledTimes(1)
+    expect(joinGroup).toHaveBeenCalledWith('ABCDEF1234')
+    expect(mockAuth.login).toHaveBeenCalledTimes(signedIn ? 0 : 1)
   })
 
   it('signs in and lands on the dashboard', async () => {

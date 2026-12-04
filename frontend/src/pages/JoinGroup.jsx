@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { Users2, LogIn, ArrowRight, CheckCircle2 } from 'lucide-react'
+import { useState, useEffect, useRef } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Users2, LogIn, ArrowRight } from 'lucide-react'
 import AuthLayout from '@/components/layout/AuthLayout'
 import Button from '@/components/ui/button'
 import Input, { Field } from '@/components/ui/input'
@@ -20,6 +20,7 @@ export default function JoinGroup() {
   const [code, setCode] = useState(codeParam)
   const [error, setError] = useState(null)
   const [joinGroup, { isLoading }] = useJoinByCodeMutation()
+  const attemptedCode = useRef(null)
 
   // Save pending code to sessionStorage if not logged in
   useEffect(() => {
@@ -35,7 +36,8 @@ export default function JoinGroup() {
 
   // If already authenticated and code is in URL, auto-attempt join once
   useEffect(() => {
-    if (isAuthenticated && codeParam) {
+    if (isAuthenticated && codeParam && attemptedCode.current !== codeParam) {
+      attemptedCode.current = codeParam
       handleJoin(codeParam)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,6 +78,7 @@ export default function JoinGroup() {
 
   // Case 1: Unauthenticated user
   if (!isAuthenticated) {
+    const returnToInvite = new URLSearchParams({ redirect: `/join?${new URLSearchParams({ code })}` })
     return (
       <AuthLayout
         title="You've been invited!"
@@ -99,9 +102,7 @@ export default function JoinGroup() {
             <Button
               className="w-full"
               size="lg"
-              onClick={() => navigate(`/login?redirect=${encodeURIComponent(`/join?code=${code}`)}`, {
-                state: { from: `/join?code=${encodeURIComponent(code)}` },
-              })}
+              onClick={() => navigate(`/login?${returnToInvite}`)}
             >
               <LogIn className="mr-2 size-4" /> Sign in to accept
             </Button>
@@ -109,9 +110,7 @@ export default function JoinGroup() {
               variant="outline"
               className="w-full"
               size="lg"
-              onClick={() => navigate(`/register?redirect=${encodeURIComponent(`/join?code=${code}`)}`, {
-                state: { from: `/join?code=${encodeURIComponent(code)}` },
-              })}
+              onClick={() => navigate(`/register?${returnToInvite}`)}
             >
               Create account
             </Button>

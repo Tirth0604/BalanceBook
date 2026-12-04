@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { safeAuthDestination } from '@/lib/authDestination'
 import { Eye, EyeOff } from 'lucide-react'
 import AuthLayout from '@/components/layout/AuthLayout'
 import Button from '@/components/ui/button'
@@ -16,6 +17,8 @@ export default function Register() {
   useDocumentTitle('Create account')
   const { register } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const destination = safeAuthDestination(searchParams.get('redirect'))
 
   const [form, setForm] = useState({ name: '', email: '', password: '', preferredCurrency: 'INR' })
   const [showPassword, setShowPassword] = useState(false)
@@ -51,9 +54,11 @@ export default function Register() {
       })
       // If the backend requires OTP verification, redirect to the OTP page.
       if (result?.requiresOtpVerification) {
-        navigate(`/verify-otp?email=${encodeURIComponent(form.email.trim().toLowerCase())}`, { replace: true })
+        const params = new URLSearchParams({ email: form.email.trim().toLowerCase() })
+        if (destination) params.set('redirect', destination)
+        navigate(`/verify-otp?${params}`, { replace: true })
       } else {
-        navigate('/dashboard', { replace: true })
+        navigate(destination || '/dashboard', { replace: true })
       }
     } catch (err) {
       const fields = fieldErrorsFrom(err)
@@ -71,7 +76,7 @@ export default function Register() {
       footer={
         <>
           Already have an account?{' '}
-          <Link to="/login" className="font-medium text-primary hover:underline">
+          <Link to={destination ? `/login?${new URLSearchParams({ redirect: destination })}` : '/login'} className="font-medium text-primary hover:underline">
             Sign in
           </Link>
         </>

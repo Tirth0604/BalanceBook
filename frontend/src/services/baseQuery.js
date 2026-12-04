@@ -9,8 +9,13 @@ import { logout, setCredentials } from '@/store/authSlice'
  * Error envelope becomes { status, code, message, details }.
  */
 
+// The stable staging alias has a same-origin API rewrite so the host-only
+// refresh cookie can restore a session when an email link opens a new tab.
+const useStagingProxy =
+  globalThis.location?.hostname === 'balance-book-git-codex-balancebook-staging-release-tirth-e6f9.vercel.app'
+
 const rawBaseQuery = fetchBaseQuery({
-  baseUrl: import.meta.env.VITE_API_BASE_URL || '/api/v1',
+  baseUrl: useStagingProxy ? '/api/v1' : (import.meta.env.VITE_API_BASE_URL || '/api/v1'),
   credentials: 'include',
   prepareHeaders: (headers, { getState }) => {
     const token = getState()?.auth?.accessToken
